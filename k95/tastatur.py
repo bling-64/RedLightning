@@ -13,7 +13,7 @@ import os
 import sys
 import time
 
-from .tasten import MODUS_EIGENE
+from .tasten import MODUS_EIGENE, STANDARD, TASTEN, WEISS
 
 if sys.platform == "win32":
     from . import usb_windows as usb
@@ -317,6 +317,10 @@ class Tastatur:
 
     def eigene_farben(self, farben, helligkeit):
         """farben: LED-Nummer -> (Rot, Gruen, Blau)"""
+        self._farben_schreiben(farben)
+        self.effekt(MODUS_EIGENE, helligkeit, 0, 0)
+
+    def _farben_schreiben(self, farben):
         self._erste_sicherung()
         daten = bytearray(ANZAHL_LEDS * 3)      # erst alle Rot-, dann Gruen-, dann Blauwerte
         for led, (rot, gruen, blau) in farben.items():
@@ -325,9 +329,26 @@ class Tastatur:
             daten[2 * ANZAHL_LEDS + led] = blau
         self.kanal.schreiben(self.kanal.FARBEN, bytes(daten))
         time.sleep(0.08)
-        self.effekt(MODUS_EIGENE, helligkeit, 0, 0)
 
     # --- Sonstiges ---
+
+    def alles_zuruecksetzen(self):
+        """Setzt Effekte, Entprellung und Tastenfarben auf STANDARD.
+
+        Das ist nicht der Werksreset der Tastatur, der bleibt gesperrt.
+        Vorher wird der jetzige Stand als vor-reset.json gesichert.
+        """
+        self.sichern(os.path.join(ordner(), "vor-reset.json"))
+        k = self.konfig()
+        for modus in [*range(1, 19), MODUS_EIGENE]:
+            platz = self._platz(modus)
+            k[platz] = HELLIGKEIT[STANDARD["helligkeit"]]
+            k[platz + 1] = (STANDARD["tempo"] << 4) | STANDARD["farbe"]
+        k[9] = 0
+        k[10] = STANDARD["modus"]
+        k[0x18] = STANDARD["entprellung"]
+        self._farben_schreiben({taste[1]: WEISS for taste in TASTEN})
+        self.konfig_schreiben(k)
 
     def entprellung(self, wert):
         if not 1 <= wert <= 30:

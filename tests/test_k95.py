@@ -109,6 +109,21 @@ class Geraet(Basis):
         k.wiederherstellen(os.path.join(self.tmp.name, "original.json"))
         self.assertEqual(k.konfig(), original)
 
+    def test_alles_zuruecksetzen(self):
+        for k in self.tastaturen:
+            start = k.konfig()
+            k.eigene_farben({0: (1, 2, 3)}, 1)
+            k.effekt(2, 0, 1, 3)
+            k.entprellung(20)
+            vorher = k.konfig()
+            k.alles_zuruecksetzen()
+            self.assertEqual(k.konfig(), start)     # Demo startet mit den Werten der echten K95
+            f = k.kanal.geraet.farben
+            for taste in TASTEN:
+                self.assertEqual((f[taste[1]], f[126 + taste[1]], f[252 + taste[1]]), (255, 255, 255))
+            k.wiederherstellen(os.path.join(self.tmp.name, "vor-reset.json"))
+            self.assertEqual(k.konfig(), vorher)
+
     def test_kaputte_sicherung(self):
         pfad = os.path.join(self.tmp.name, "x.json")
         for inhalt in ("", "[]", '{"konfig": "zz"}', '{"konfig": "00"}'):
@@ -140,6 +155,43 @@ class Geraet(Basis):
         g = kabel.kanal.geraet
         self.assertEqual(b"".join(g.bilder[1, n] for n in range(127)), bild)
         self.assertEqual([b[0] >> 6 for b in g.bild_befehle], [1, 0])      # Start, Fertig
+
+
+class Bilder(unittest.TestCase):
+    def setUp(self):
+        try:
+            from PIL import Image
+            from k95.app import bilder_laden
+        except ImportError:
+            self.skipTest("braucht Pillow und Tkinter")
+        self.Image, self.laden = Image, bilder_laden
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+
+    def test_gif(self):
+        farben = [(i * 5, 255 - i * 5, 80) for i in range(45)]
+        bilder = [self.Image.new("RGB", (100, 100), f) for f in farben]
+        pfad = os.path.join(self.tmp, "x.gif")
+        bilder[0].save(pfad, save_all=True, append_images=bilder[1:], duration=200)
+        geladen, pause, gekuerzt = self.laden(pfad)
+        self.assertEqual((len(geladen), pause, gekuerzt), (40, 200, True))
+        self.assertNotEqual(geladen[0].tobytes(), geladen[1].tobytes())
+        self.assertEqual(len(t.rgb565(geladen[0].tobytes())), 64800)
+
+    def test_transparentes_png(self):
+        pfad = os.path.join(self.tmp, "x.png")
+        self.Image.new("RGBA", (500, 80), (255, 0, 0, 0)).save(pfad)
+        geladen, _, gekuerzt = self.laden(pfad)
+        self.assertEqual((len(geladen), geladen[0].size, gekuerzt), (1, (240, 135), False))
+        self.assertEqual(geladen[0].getpixel((120, 67)), (0, 0, 0))
+
+    def test_keine_bilddatei(self):
+        pfad = os.path.join(self.tmp, "x.png")
+        with open(pfad, "w") as datei:
+            datei.write("kein Bild")
+        with self.assertRaises(OSError):
+            self.laden(pfad)
 
 
 class Layout(unittest.TestCase):

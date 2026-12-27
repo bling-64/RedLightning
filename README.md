@@ -16,6 +16,8 @@ Ohne Tastatur ausprobieren: `python3 -m k95 --demo`
 ## Start unter Windows
 
 Die Original-Software beenden, dann `start-windows.bat` öffnen.
+Beim ersten Start wird das Paket Pillow (für Bilder) installiert, falls es fehlt.
+Von Hand geht das mit `python -m pip install -r requirements.txt`.
 
 ## Terminal
 
@@ -44,6 +46,8 @@ Firmware-Update und Werksreset sind Absicht, weil dabei etwas kaputtgehen kann.
 - Vor der ersten Änderung wird der Originalzustand als `original.json` gespeichert
   (Linux: `~/.config/k95-client`, Windows: `%APPDATA%\k95-client`).
 - Tastenfarben sind darin **nicht** enthalten. Vorhandene eigene Farben werden überschrieben.
+- **Alles zurücksetzen** (Reiter Gerät) setzt Effekte, Entprellung und Tastenfarben auf Standard und
+  sichert den Stand davor als `vor-reset.json`. Es benutzt nicht den Werksreset der Tastatur.
 - Es werden nur Befehle aus einer festen Liste gesendet. Der Werksreset ist gesperrt.
 
 ## Aufbau

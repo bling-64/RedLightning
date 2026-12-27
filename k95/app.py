@@ -7,7 +7,7 @@ import tkinter as tk
 from tkinter import colorchooser, filedialog, font, messagebox, ttk
 
 from .tastatur import BILD_BREITE, BILD_HOEHE, MAX_BILDER, Kabel, Tastatur, TastaturFehler, ordner, rgb565
-from .tasten import EFFEKTE, MODUS_EIGENE, TASTEN, ZONEN
+from .tasten import EFFEKTE, MODUS_EIGENE, STANDARD, TASTEN, WEISS, ZONEN
 
 try:
     from PIL import Image, ImageOps, ImageSequence, ImageTk
@@ -25,6 +25,7 @@ DUNKEL = "#0c1a18"      # Schrift auf Akzent und Meldungsfarben
 FEHLER = "#ff9d8a"
 BLASS = "#78818b"       # deaktiviert
 EINHEIT = 42            # Pixel pro Tastenbreite
+PAUSE = 120             # Standardpause der Display-Bilder in ms
 RANDABSTAND = 4         # Platz um die Tasten fuer den Fokusrahmen
 
 FARBNAMEN = [f"Farbplatz {i}" for i in range(1, 7)] + ["Weiß", "Bunt"]     # Platz 0-7
@@ -81,6 +82,8 @@ class App:
         self.pinsel = (255, 180, 90)
         self.farben = self._farben_laden()
         self.bilder = []
+        self.film = []              # Einzelbilder der Vorschau
+        self.film_timer = None
         self.werte = {}             # Modus -> gespeicherte Werte aus der Tastatur
         self.angezeigt = None       # Modus, dessen Werte gerade in den Reglern stehen
         self.knoepfe = []           # Knoepfe, die eine Verbindung brauchen
@@ -202,8 +205,12 @@ class App:
         self.knoepfe.append(k)
         return k
 
+    def _reset_knopf(self, eltern, befehl):
+        """Setzt nur das Feld im Fenster zurueck, gespeichert wird extra."""
+        return ttk.Button(eltern, text="Zurücksetzen", style="Klein.TButton", command=befehl)
+
     def _regler(self, eltern, zeile, text, wert):
-        """Beschriftung, Schieberegler mit den Stufen 1 bis 5 und der Wert daneben."""
+        """Beschriftung, Schieberegler mit den Stufen 1 bis 5, der Wert daneben und Zuruecksetzen."""
         variable = tk.IntVar(value=wert)
         ttk.Label(eltern, text=text).grid(row=zeile, column=0, sticky="w", pady=8, padx=(0, 16))
         regler = ttk.Scale(eltern, from_=1, to=5, length=360, variable=variable,
@@ -212,7 +219,9 @@ class App:
         anzeige = ttk.Label(eltern, width=8)
         anzeige.grid(row=zeile, column=2, sticky="w", padx=(12, 0))
         variable.trace_add("write", lambda *_: self._wert_zeigen(variable, regler, anzeige))
-        return variable, regler, anzeige
+        reset = self._reset_knopf(eltern, lambda: variable.set(wert))
+        reset.grid(row=zeile, column=3, sticky="w")
+        return variable, regler, anzeige, reset
 
     def _wert_zeigen(self, variable, regler, anzeige):
         anzeige["text"] = "–" if regler.instate(["disabled"]) else f"{variable.get()} von 5"
@@ -235,13 +244,17 @@ class App:
         rechts = ttk.Frame(seite, padding=(24, 8, 0, 0))
         rechts.pack(side="left", fill="both", expand=True)
         self.ueberschrift = ttk.Label(rechts, style="Titel.TLabel")
-        self.ueberschrift.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 16))
-        self.helligkeit, self.regler_hell, self.anzeige_hell = self._regler(rechts, 1, "Helligkeit", 5)
-        self.tempo, self.regler_tempo, self.anzeige_tempo = self._regler(rechts, 2, "Tempo", 3)
+        self.ueberschrift.grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 16))
+        self.helligkeit, self.regler_hell, self.anzeige_hell, self.reset_hell = self._regler(
+            rechts, 1, "Helligkeit", STANDARD["helligkeit"] + 1)
+        self.tempo, self.regler_tempo, self.anzeige_tempo, self.reset_tempo = self._regler(
+            rechts, 2, "Tempo", STANDARD["tempo"] + 1)
         ttk.Label(rechts, text="Farbe").grid(row=3, column=0, sticky="w", pady=8)
         self.farbwahl = ttk.Combobox(rechts, values=FARBNAMEN, state="readonly", width=16)
-        self.farbwahl.current(7)
+        self.farbwahl.current(STANDARD["farbe"])
         self.farbwahl.grid(row=3, column=1, sticky="w")
+        self.reset_farbe = self._reset_knopf(rechts, lambda: self.farbwahl.current(STANDARD["farbe"]))
+        self.reset_farbe.grid(row=3, column=3, sticky="w")
         ttk.Label(rechts, text="Welcher Farbton in Farbplatz 1 bis 6 liegt, verrät die Tastatur nicht.",
                   style="Leise.TLabel").grid(row=4, column=1, columnspan=2, sticky="w")
         self._knopf(rechts, "Auf Tastatur speichern", self.effekt_speichern, True).grid(
@@ -264,6 +277,7 @@ class App:
         for name, leds in bereiche.items():
             ttk.Button(leiste, text=name, style="Klein.TButton",
                        command=lambda l=leds: self.fuellen(l)).pack(side="left", padx=(0, 4))
+        self._reset_knopf(leiste, self.farben_zuruecksetzen).pack(side="right")
         self._tastaturbild(seite)
 
         unten = ttk.Frame(seite)
@@ -310,7 +324,7 @@ class App:
             self._pillow_hinweis(seite)
             return
         self.vorschau = tk.Label(seite, bg="#000000", bd=0, highlightthickness=1, highlightbackground=RAND)
-        self._vorschau_zeigen(Image.new("RGB", (BILD_BREITE, BILD_HOEHE)))
+        self._vorschau_zeigen([Image.new("RGB", (BILD_BREITE, BILD_HOEHE))])
         self.vorschau.pack(anchor="w")
         self.bild_info = ttk.Label(seite, text=f"Noch kein Bild gewählt. Größe: {BILD_BREITE} × {BILD_HOEHE} Pixel.",
                                    style="Leise.TLabel")
@@ -319,8 +333,9 @@ class App:
         zeile.pack(anchor="w")
         ttk.Button(zeile, text="Bild oder GIF öffnen …", command=self.bild_oeffnen).pack(side="left")
         ttk.Label(zeile, text="Pause je Bild (ms)").pack(side="left", padx=(16, 8))
-        self.pause = tk.StringVar(value="120")
+        self.pause = tk.StringVar(value=str(PAUSE))
         ttk.Spinbox(zeile, from_=40, to=5000, increment=10, width=6, textvariable=self.pause).pack(side="left")
+        self._reset_knopf(zeile, lambda: self.pause.set(str(PAUSE))).pack(side="left", padx=(8, 0))
         self._knopf(zeile, "Auf Display laden", self.bild_senden, True).pack(side="left", padx=16)
         self.balken = ttk.Progressbar(seite, length=BILD_BREITE * 2, maximum=1)
         self.balken.pack(anchor="w", pady=12)
@@ -334,7 +349,7 @@ class App:
         tabelle.pack(anchor="w")
         befehle = (("Debian/Ubuntu", "sudo apt install python3-pil python3-pil.imagetk"),
                    ("Arch", "sudo pacman -S python-pillow"),
-                   ("Windows", "pip install pillow"))
+                   ("Windows", "python -m pip install -r requirements.txt"))
         for zeile, (system, befehl) in enumerate(befehle):
             ttk.Label(tabelle, text=system, style="Leise.TLabel").grid(row=zeile, column=0, sticky="w",
                                                                        padx=(0, 16), pady=4)
@@ -348,8 +363,10 @@ class App:
 
         zeile = self._abschnitt(seite, "Entprellung")
         ttk.Label(zeile, text="Stufe (1–30)").pack(side="left", padx=(0, 8))
-        self.entprellung = tk.StringVar(value="4")
-        ttk.Spinbox(zeile, from_=1, to=30, width=5, textvariable=self.entprellung).pack(side="left", padx=(0, 12))
+        self.entprellung = tk.StringVar(value=str(STANDARD["entprellung"]))
+        ttk.Spinbox(zeile, from_=1, to=30, width=5, textvariable=self.entprellung).pack(side="left", padx=(0, 8))
+        self._reset_knopf(zeile, lambda: self.entprellung.set(str(STANDARD["entprellung"]))).pack(
+            side="left", padx=(0, 12))
         self._knopf(zeile, "Auf Tastatur speichern", self.entprellung_speichern, True).pack(side="left")
         ttk.Label(seite, text="Höher hilft, wenn Tasten doppelt auslösen. Niedriger reagiert schneller.",
                   style="Leise.TLabel").pack(anchor="w", pady=(8, 0))
@@ -359,6 +376,12 @@ class App:
         self._knopf(zeile, "Aus Datei wiederherstellen …", self.wiederherstellen).pack(side="left")
         ttk.Label(seite, text="Enthält Effekte, Helligkeit und Entprellung, aber keine Tastenfarben.\n"
                               f"Der Originalzustand liegt nach der ersten Änderung hier:\n{ordner()}",
+                  style="Leise.TLabel").pack(anchor="w", pady=(8, 0))
+
+        zeile = self._abschnitt(seite, "Alles zurücksetzen")
+        self._knopf(zeile, "Alles zurücksetzen …", self.alles_zuruecksetzen).pack(side="left")
+        ttk.Label(seite, text="Setzt Effekte, Entprellung und Tastenfarben auf Standard. "
+                              "Uhr und Display-Bild bleiben.",
                   style="Leise.TLabel").pack(anchor="w", pady=(8, 0))
 
     def _abschnitt(self, seite, titel, abstand=24):
@@ -478,12 +501,14 @@ class App:
             self.farbwahl.current(werte["farbe"])
             self.angezeigt = modus
         hat_helligkeit = modus != 0
-        for variable, regler, anzeige, aktiv in (
-                (self.helligkeit, self.regler_hell, self.anzeige_hell, hat_helligkeit),
-                (self.tempo, self.regler_tempo, self.anzeige_tempo, hat_tempo)):
+        for variable, regler, anzeige, reset, aktiv in (
+                (self.helligkeit, self.regler_hell, self.anzeige_hell, self.reset_hell, hat_helligkeit),
+                (self.tempo, self.regler_tempo, self.anzeige_tempo, self.reset_tempo, hat_tempo)):
             regler.state(["!disabled" if aktiv else "disabled"])
+            reset["state"] = "normal" if aktiv else "disabled"
             self._wert_zeigen(variable, regler, anzeige)
         self.farbwahl["state"] = "readonly" if hat_farbe else "disabled"
+        self.reset_farbe["state"] = "normal" if hat_farbe else "disabled"
         fehlt = [wort for wort, hat in (("Helligkeit", hat_helligkeit), ("Tempo", hat_tempo), ("Farbe", hat_farbe))
                  if not hat]
         self.effekt_hinweis["text"] = f"Nicht einstellbar bei diesem Effekt: {', '.join(fehlt)}." if fehlt else ""
@@ -503,7 +528,7 @@ class App:
     # ------------------------------------------------------- Tastenfarben
 
     def _farben_laden(self):
-        farben = {t[1]: (255, 255, 255) for t in TASTEN}
+        farben = {t[1]: WEISS for t in TASTEN}
         try:
             with open(os.path.join(ordner(), "farben.json"), encoding="utf-8") as datei:
                 for led, rgb in json.load(datei).items():
@@ -593,6 +618,18 @@ class App:
             self.farben[led] = self.pinsel
             self._taste_zeigen(led)
 
+    def farben_zuruecksetzen(self):
+        for led in self.farben:
+            self.farben[led] = WEISS
+            self._taste_zeigen(led)
+
+    def _farben_merken(self, farben):
+        try:
+            with open(os.path.join(ordner(), "farben.json"), "w", encoding="utf-8") as datei:
+                json.dump(farben, datei)
+        except OSError as e:
+            raise TastaturFehler(f"Farben sind auf der Tastatur, aber nicht auf dem PC gemerkt: {e}")
+
     def farben_speichern(self):
         farben = dict(self.farben)
         # Steht "Eigene Farben" in den Reglern, gilt der Regler, sonst der gespeicherte Wert.
@@ -603,11 +640,7 @@ class App:
 
         def arbeit():
             self.tastatur.eigene_farben(farben, helligkeit)
-            try:
-                with open(os.path.join(ordner(), "farben.json"), "w", encoding="utf-8") as datei:
-                    json.dump(farben, datei)
-            except OSError as e:
-                raise TastaturFehler(f"Farben sind auf der Tastatur, aber nicht auf dem PC gemerkt: {e}")
+            self._farben_merken(farben)
 
         def fertig(_):
             self.werte[MODUS_EIGENE] = {"helligkeit": helligkeit, "tempo": 0, "farbe": 0}
@@ -619,9 +652,22 @@ class App:
 
     # ------------------------------------------------------------ Display
 
-    def _vorschau_zeigen(self, bild):
-        self.vorschau_bild = ImageTk.PhotoImage(bild.resize((BILD_BREITE * 2, BILD_HOEHE * 2)))
-        self.vorschau["image"] = self.vorschau_bild
+    def _vorschau_zeigen(self, bilder):
+        if self.film_timer is not None:
+            self.fenster.after_cancel(self.film_timer)      # altes GIF anhalten
+            self.film_timer = None
+        self.film = [ImageTk.PhotoImage(b.resize((BILD_BREITE * 2, BILD_HOEHE * 2))) for b in bilder]
+        self._film_weiter(0)
+
+    def _film_weiter(self, nummer):
+        """Zeigt ein Einzelbild und plant das naechste mit der eingestellten Pause."""
+        self.vorschau["image"] = self.film[nummer]
+        if len(self.film) > 1:
+            try:
+                pause = max(40, min(5000, int(self.pause.get())))
+            except ValueError:
+                pause = PAUSE       # Feld ist gerade leer oder ungueltig
+            self.film_timer = self.fenster.after(pause, self._film_weiter, (nummer + 1) % len(self.film))
 
     def bild_oeffnen(self):
         pfad = filedialog.askopenfilename(filetypes=[("Bilder", "*.png *.jpg *.jpeg *.gif *.bmp *.webp")])
@@ -633,7 +679,7 @@ class App:
             self.melden(f"Bild kann nicht geöffnet werden: {e}", "fehler")
             return
         self.pause.set(str(max(40, min(5000, pause))))
-        self._vorschau_zeigen(self.bilder[0])
+        self._vorschau_zeigen(self.bilder)
         text = f"{os.path.basename(pfad)}: {len(self.bilder)} Bild(er), etwa {len(self.bilder) * 9} Sekunden"
         if gekuerzt:
             text += f" (auf {MAX_BILDER} Bilder gekürzt)"
@@ -678,6 +724,24 @@ class App:
         if wert is not None:
             self.ausfuehren(lambda: self.tastatur.entprellung(wert),
                             lambda _: self.melden("Entprellung gespeichert.", "erfolg"))
+
+    def alles_zuruecksetzen(self):
+        if not messagebox.askyesno("Alles zurücksetzen", "Effekte, Entprellung und Tastenfarben auf Standard "
+                                   "setzen?\n\nEffekte und Entprellung werden vorher gesichert, "
+                                   "eigene Tastenfarben gehen verloren.", icon="warning", default="no"):
+            return
+
+        def arbeit():
+            self.tastatur.alles_zuruecksetzen()
+            self._farben_merken({t[1]: WEISS for t in TASTEN})
+            return self.tastatur, self.tastatur.licht(), self.tastatur.alle_effekte()
+
+        def fertig(ergebnis):
+            self.farben_zuruecksetzen()
+            self._verbunden(ergebnis)
+            self.melden("Alles auf Standard zurückgesetzt.", "erfolg")
+
+        self.ausfuehren(arbeit, fertig)
 
     def sichern(self):
         pfad = filedialog.asksaveasfilename(defaultextension=".json", initialfile="k95-sicherung.json")

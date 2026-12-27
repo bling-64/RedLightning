@@ -1,0 +1,2 @@
+# Fuer Bilder und GIFs auf dem Display
+pillow>=9

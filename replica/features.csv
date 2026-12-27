@@ -14,5 +14,6 @@ Eigene RGB-Farbe fuer Effekte,Licht,should,yes,no,nur die 8 Farbplaetze der Tast
 Licht nach Musik,Licht,could,yes,no,
 Batterieanzeige,Geraet,could,yes,no,
 Deutsch und Englisch,Allgemein,could,yes,partial,nur Deutsch
-Werksreset,Geraet,could,yes,skip,absichtlich gesperrt
+Zuruecksetzen pro Feld und komplett,Geraet,should,yes,yes,setzt Standardwerte per Software
+Werksreset der Firmware,Geraet,could,yes,skip,absichtlich gesperrt
 Firmware-Update,Geraet,could,yes,skip,Gefahr die Tastatur zu zerstoeren
