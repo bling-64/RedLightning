@@ -1,0 +1,3 @@
+# RedThunder K95: der angemeldete Benutzer darf die Tastatur einstellen (Kabel + Funk-Empfaenger)
+KERNEL=="hidraw*", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="019d", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="0150", TAG+="uaccess"
