@@ -157,43 +157,6 @@ class Geraet(Basis):
         self.assertEqual([b[0] >> 6 for b in g.bild_befehle], [1, 0])      # Start, Fertig
 
 
-class Bilder(unittest.TestCase):
-    def setUp(self):
-        try:
-            from PIL import Image
-            from k95.app import bilder_laden
-        except ImportError:
-            self.skipTest("braucht Pillow und Tkinter")
-        self.Image, self.laden = Image, bilder_laden
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = tmp.name
-
-    def test_gif(self):
-        farben = [(i * 5, 255 - i * 5, 80) for i in range(45)]
-        bilder = [self.Image.new("RGB", (100, 100), f) for f in farben]
-        pfad = os.path.join(self.tmp, "x.gif")
-        bilder[0].save(pfad, save_all=True, append_images=bilder[1:], duration=200)
-        geladen, pause, gekuerzt = self.laden(pfad)
-        self.assertEqual((len(geladen), pause, gekuerzt), (40, 200, True))
-        self.assertNotEqual(geladen[0].tobytes(), geladen[1].tobytes())
-        self.assertEqual(len(t.rgb565(geladen[0].tobytes())), 64800)
-
-    def test_transparentes_png(self):
-        pfad = os.path.join(self.tmp, "x.png")
-        self.Image.new("RGBA", (500, 80), (255, 0, 0, 0)).save(pfad)
-        geladen, _, gekuerzt = self.laden(pfad)
-        self.assertEqual((len(geladen), geladen[0].size, gekuerzt), (1, (240, 135), False))
-        self.assertEqual(geladen[0].getpixel((120, 67)), (0, 0, 0))
-
-    def test_keine_bilddatei(self):
-        pfad = os.path.join(self.tmp, "x.png")
-        with open(pfad, "w") as datei:
-            datei.write("kein Bild")
-        with self.assertRaises(OSError):
-            self.laden(pfad)
-
-
 class Layout(unittest.TestCase):
     def test_tasten(self):
         leds = [taste[1] for taste in TASTEN]

@@ -5,11 +5,19 @@ cd "$(dirname "$0")"
 
 ziel="$HOME/.local/share/k95-client"
 mkdir -p "$ziel" "$HOME/.local/bin" "$HOME/.local/share/applications"
+rm -rf "$ziel/k95"           # alte Dateien einer frueheren Version nicht liegen lassen
 cp -r k95 "$ziel/"
+
+# Eigene Python-Umgebung, damit es auf jeder Distribution gleich laeuft
+if ! python3 -m venv "$ziel/venv"; then
+    echo "Es fehlt noch: python3-venv (Debian/Ubuntu: sudo apt install python3-venv)"
+    exit 1
+fi
+"$ziel/venv/bin/python" -m pip install -r requirements.txt
 
 cat > "$HOME/.local/bin/k95-client" <<EOF
 #!/bin/sh
-PYTHONPATH="$ziel" exec python3 -m k95 "\$@"
+PYTHONPATH="$ziel" exec "$ziel/venv/bin/python" -m k95 "\$@"
 EOF
 chmod +x "$HOME/.local/bin/k95-client"
 
@@ -29,6 +37,4 @@ sudo install -m 644 linux/70-k95.rules /etc/udev/rules.d/70-k95.rules
 sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=hidraw
 
-python3 -c "import tkinter" 2>/dev/null || echo "Es fehlt noch: python3-tk (Debian/Ubuntu) bzw. tk (Arch)"
-python3 -c "from PIL import ImageTk" 2>/dev/null || echo "Fuer Bilder fehlt noch: python3-pil.imagetk bzw. python-pillow"
 echo "Fertig. Start mit: k95-client"

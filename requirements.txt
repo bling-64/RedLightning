@@ -1,2 +1,2 @@
-# Fuer Bilder und GIFs auf dem Display
-pillow>=9
+# Fuer die Oberflaeche (Terminalbefehle gehen ohne)
+PySide6-Essentials>=6.5

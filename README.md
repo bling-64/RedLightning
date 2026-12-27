@@ -1,25 +1,38 @@
 # K95-Client
 
 Inoffizieller Client für die RedThunder-K95-Tastatur, für Linux und Windows.
-Geschrieben in Python, Oberfläche mit Tkinter.
+Geschrieben in Python, Oberfläche mit Qt (PySide6).
 
 ## Start unter Linux
 
 1. Pakete installieren:
-   - Debian/Ubuntu: `sudo apt install python3 python3-tk python3-pil python3-pil.imagetk`
-   - Arch: `sudo pacman -S python tk python-pillow`
-2. Im Projektordner: `sh install.sh` (fragt einmal nach dem sudo-Passwort für die udev-Regel)
+   - Debian/Ubuntu: `sudo apt install python3 python3-venv libxcb-cursor0`
+     (`libxcb-cursor0` braucht Qt unter X11)
+   - Arch: `sudo pacman -S python xcb-util-cursor`
+2. Im Projektordner: `sh install.sh`. Das legt unter `~/.local/share/k95-client/venv` eine eigene
+   Python-Umgebung an, lädt PySide6 hinein und fragt einmal nach dem sudo-Passwort für die udev-Regel.
 3. Kabel oder Funk-Empfänger einmal neu einstecken, dann `k95-client` starten
 
-Ohne Tastatur ausprobieren: `python3 -m k95 --demo`
+Ohne Tastatur ausprobieren: `k95-client --demo` (Kabel) oder `k95-client --demo-funk`
 
 ## Start unter Windows
 
 Die Original-Software beenden, dann `start-windows.bat` öffnen.
-Beim ersten Start wird das Paket Pillow (für Bilder) installiert, falls es fehlt.
+Beim ersten Start wird das Paket PySide6-Essentials installiert, falls es fehlt.
 Von Hand geht das mit `python -m pip install -r requirements.txt`.
 
+## Bedienung
+
+- **Licht:** Effekt, Helligkeit, Tempo und Farbe. Die Tastatur im Fenster zeigt eine angenäherte Vorschau.
+- **Tasten:** Farbe mischen und auf die Tasten malen. Strg+Z macht rückgängig.
+- **Display:** Bild oder GIF öffnen oder ins Fenster ziehen und hochladen.
+- **Gerät:** Uhr, Entprellung, Sicherung und Alles zurücksetzen.
+
+Änderungen an Licht, Tastenfarben und Entprellung gehen erst mit **Speichern** (Strg+S) auf die Tastatur.
+
 ## Terminal
+
+Die Terminalbefehle brauchen PySide6 nicht.
 
 ```
 k95-client status
@@ -46,7 +59,7 @@ Firmware-Update und Werksreset sind Absicht, weil dabei etwas kaputtgehen kann.
 - Vor der ersten Änderung wird der Originalzustand als `original.json` gespeichert
   (Linux: `~/.config/k95-client`, Windows: `%APPDATA%\k95-client`).
 - Tastenfarben sind darin **nicht** enthalten. Vorhandene eigene Farben werden überschrieben.
-- **Alles zurücksetzen** (Reiter Gerät) setzt Effekte, Entprellung und Tastenfarben auf Standard und
+- **Alles zurücksetzen** (Bereich Gerät) setzt Effekte, Entprellung und Tastenfarben auf Standard und
   sichert den Stand davor als `vor-reset.json`. Es benutzt nicht den Werksreset der Tastatur.
 - Es werden nur Befehle aus einer festen Liste gesendet. Der Werksreset ist gesperrt.
 
@@ -57,7 +70,7 @@ k95/tasten.py        Tastenlayout und Effekte
 k95/tastatur.py      Befehle der Tastatur (Protokoll)
 k95/usb_linux.py     USB-Zugriff über /dev/hidraw
 k95/usb_windows.py   USB-Zugriff über hid.dll
-k95/app.py           Oberfläche
+k95/gui/             Oberfläche
 k95/demo.py          nachgebaute Tastatur für Demo und Tests
 ```
 
