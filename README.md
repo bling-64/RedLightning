@@ -89,3 +89,9 @@ Das Protokoll stammt aus der Dokumentation von
 [redthunder-k95-studio](https://github.com/ErithacusRubecula-flyaway/redthunder-k95-studio)
 (MIT-Lizenz, Copyright (c) 2026 ErithacusRubecula). Der Code hier ist neu geschrieben und enthält
 keine Dateien oder Grafiken der Original-Software. Kein Produkt von RedThunder.
+
+## Lizenz
+
+Copyright (c) 2026 bling-64. Dieses Projekt steht unter der GNU General Public License v3.0
+(GPL-3.0), der ganze Text steht in [LICENSE](LICENSE). Du darfst es benutzen, verändern und
+weitergeben. Wer es weitergibt, auch verändert, muss den Quellcode unter derselben Lizenz mitgeben.
