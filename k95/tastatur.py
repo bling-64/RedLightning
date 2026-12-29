@@ -29,6 +29,13 @@ HELLIGKEIT = [1, 5, 10, 15, 20]     # Stufe 0-4 -> Wert in der Tastatur
 BILD_BREITE = 240
 BILD_HOEHE = 135
 MAX_BILDER = 40
+MAX_ENTPRELLUNG = 4
+# Schlafzeiten wie im Original, in Schritten von 30 Sekunden. 0 = nie
+SCHLAFZEITEN = [1, 2, 3, 4, 6, 8, 10, 20, 30, 40, 0]
+
+# Stellen in der Konfiguration
+STELLE_ENTPRELLUNG = 0x03
+STELLE_SCHLAF = 0x18
 
 
 class TastaturFehler(Exception):
@@ -286,7 +293,8 @@ class Tastatur:
         modus = MODUS_EIGENE if k[9] == 1 or k[10] == 0x13 else k[10]
         if modus > 18 and modus != MODUS_EIGENE:
             modus = 1
-        ergebnis = {"modus": modus, "helligkeit": 4, "tempo": 2, "farbe": 7, "entprellung": k[0x18]}
+        ergebnis = {"modus": modus, "helligkeit": 4, "tempo": 2, "farbe": 7,
+                    "entprellung": k[STELLE_ENTPRELLUNG], "schlaf": k[STELLE_SCHLAF]}
         if modus != 0:
             platz = self._platz(modus)
             ergebnis["helligkeit"] = min(range(5), key=lambda i: abs(HELLIGKEIT[i] - k[platz]))
@@ -333,7 +341,7 @@ class Tastatur:
     # --- Sonstiges ---
 
     def alles_zuruecksetzen(self):
-        """Setzt Effekte, Entprellung und Tastenfarben auf STANDARD.
+        """Setzt Effekte, Schlafzeit, Entprellung und Tastenfarben auf STANDARD.
 
         Das ist nicht der Werksreset der Tastatur, der bleibt gesperrt.
         Vorher wird der jetzige Stand als vor-reset.json gesichert.
@@ -346,15 +354,24 @@ class Tastatur:
             k[platz + 1] = (STANDARD["tempo"] << 4) | STANDARD["farbe"]
         k[9] = 0
         k[10] = STANDARD["modus"]
-        k[0x18] = STANDARD["entprellung"]
+        k[STELLE_ENTPRELLUNG] = STANDARD["entprellung"]
+        k[STELLE_SCHLAF] = STANDARD["schlaf"]
         self._farben_schreiben({taste[1]: WEISS for taste in TASTEN})
         self.konfig_schreiben(k)
 
     def entprellung(self, wert):
-        if not 1 <= wert <= 30:
-            raise TastaturFehler("Die Entprellung muss zwischen 1 und 30 liegen.")
+        if not 0 <= wert <= MAX_ENTPRELLUNG:
+            raise TastaturFehler(f"Die Entprellung muss zwischen 0 und {MAX_ENTPRELLUNG} liegen.")
         k = self.konfig()
-        k[0x18] = wert
+        k[STELLE_ENTPRELLUNG] = wert
+        self.konfig_schreiben(k)
+
+    def schlaf(self, wert):
+        """Nach welcher Pause die Tastatur ohne Kabel einschlaeft, siehe SCHLAFZEITEN."""
+        if wert not in SCHLAFZEITEN:
+            raise TastaturFehler("Diese Schlafzeit kennt die Tastatur nicht.")
+        k = self.konfig()
+        k[STELLE_SCHLAF] = wert
         self.konfig_schreiben(k)
 
     def uhr_stellen(self):
@@ -370,6 +387,17 @@ class Tastatur:
         if not 1 <= len(bilder) <= MAX_BILDER:
             raise TastaturFehler(f"Es sind 1 bis {MAX_BILDER} Bilder möglich.")
         self.kanal.bilder_senden(bilder, max(40, min(5000, pause_ms)), fortschritt)
+
+
+def schlaf_text(wert):
+    """Zum Beispiel 1 -> "30 Sekunden", 4 -> "2 Minuten", 0 -> "Nie"."""
+    if wert == 0:
+        return "Nie"
+    if wert == 1:
+        return "30 Sekunden"
+    if wert == 2:
+        return "1 Minute"
+    return f"{wert / 2:g} Minuten".replace(".", ",")
 
 
 def rgb565(rgb):

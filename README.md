@@ -28,9 +28,9 @@ Von Hand geht das mit `python -m pip install -r requirements.txt`.
 - **Display:** Bild oder GIF öffnen oder ins Fenster ziehen und hochladen.
   **Zuschneiden** wählt den Bildausschnitt und bei GIFs Anfang und Ende. Die Datei selbst bleibt unverändert.
   Die letzten sechs hochgeladenen Bilder stehen in der Schnellwahl, der Haken zeigt das aktuelle.
-- **Gerät:** Uhr, Entprellung, Sicherung und Alles zurücksetzen.
+- **Gerät:** Uhr, Schlafzeit, Entprellung, Sicherung und Alles zurücksetzen.
 
-Änderungen an Licht, Tastenfarben und Entprellung gehen erst mit **Speichern** (Strg+S) auf die Tastatur.
+Änderungen an Licht, Tastenfarben, Schlafzeit und Entprellung gehen erst mit **Speichern** (Strg+S) auf die Tastatur.
 
 ## Terminal
 
@@ -48,12 +48,12 @@ k95-client effekt Atmen --helligkeit 4 --tempo 2 --farbe 7
 |---|---|---|
 | 18 Lichteffekte, Helligkeit, Tempo, Farbe | ja | ja |
 | Farbe pro Taste | ja | ja |
-| Uhr im Display, Entprellung, Sicherung | ja | ja |
+| Uhr im Display, Schlafzeit, Entprellung, Sicherung | ja | ja |
 | Bild oder GIF aufs Display (1 bis 40 Bilder) | ja | nein, kann die Tastatur nicht |
 
 Über Bluetooth lässt sich nichts einstellen. Gespeichertes Licht bleibt dort aber erhalten.
 
-**Fehlt:** Tasten umbelegen, Makros, Licht nach Musik, Schlafzeit, Firmware-Update, Werksreset.
+**Fehlt:** Tasten umbelegen, Makros, Licht nach Musik, Firmware-Update, Werksreset.
 Firmware-Update und Werksreset sind Absicht, weil dabei etwas kaputtgehen kann.
 
 ## Sicherheit
@@ -61,7 +61,7 @@ Firmware-Update und Werksreset sind Absicht, weil dabei etwas kaputtgehen kann.
 - Vor der ersten Änderung wird der Originalzustand als `original.json` gespeichert
   (Linux: `~/.config/k95-client`, Windows: `%APPDATA%\k95-client`).
 - Tastenfarben sind darin **nicht** enthalten. Vorhandene eigene Farben werden überschrieben.
-- **Alles zurücksetzen** (Bereich Gerät) setzt Effekte, Entprellung und Tastenfarben auf Standard und
+- **Alles zurücksetzen** (Bereich Gerät) setzt Effekte, Schlafzeit, Entprellung und Tastenfarben auf Standard und
   sichert den Stand davor als `vor-reset.json`. Es benutzt nicht den Werksreset der Tastatur.
 - Die Tastatur verrät nicht, was auf ihrem Display ist. Der Haken in der Schnellwahl meint das letzte Bild,
   das von diesem PC geladen wurde.

@@ -198,16 +198,30 @@ class Oberflaeche(Basis):
 
     def test_entprellung_und_alles_zuruecksetzen(self):
         f = self.fenster()
-        f.geraet.regler.setValue(9)
+        f.geraet.prellen.element.setValue(3)
         self.speichern(f)
-        self.assertEqual(f.tastatur.licht()["entprellung"], 9)
+        self.assertEqual(f.tastatur.licht()["entprellung"], 3)
         f.alles_zuruecksetzen()
         f.frage.nein.click()
-        self.assertEqual(f.tastatur.licht()["entprellung"], 9)
+        self.assertEqual(f.tastatur.licht()["entprellung"], 3)
         f.alles_zuruecksetzen()
         f.frage.ja.click()
         self.warten(f)
-        self.assertEqual((f.tastatur.licht()["entprellung"], f.aenderungen()), (4, []))
+        self.assertEqual((f.tastatur.licht()["entprellung"], f.aenderungen()), (1, []))
+
+    def test_schlafzeit(self):
+        f = self.fenster()
+        self.assertEqual(f.geraet.schlaf.wert.text(), "2 Minuten")
+        f.geraet.schlaf.element.setValue(10)
+        self.assertEqual((f.geraet.schlaf.wert.text(), f.aenderungen()), ("Nie", ["Schlafzeit"]))
+        self.speichern(f)
+        self.assertEqual((f.tastatur.licht()["schlaf"], f.tastatur.licht()["entprellung"], f.aenderungen()),
+                         (0, 1, []))
+        f.tastatur.kanal.geraet.konfig[0x18] = 9        # Wert, den die Auswahl nicht hat
+        f._verbunden((f.tastatur, f.tastatur.licht(), f.tastatur.alle_effekte()))
+        self.assertEqual((f.geraet.schlaf.wert.text(), f.aenderungen()), ("4,5 Minuten", []))
+        f.geraet.schlaf.reset.click()
+        self.assertEqual((f.entwurf["schlaf"], f.aenderungen()), (4, ["Schlafzeit"]))
 
     def test_upload_und_schliessen_gesperrt(self):
         f = self.fenster()

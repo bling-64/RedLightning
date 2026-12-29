@@ -20,6 +20,7 @@ from .verlauf import Verlauf
 TITEL = ["Licht", "Tasten", "Display", "Gerät"]
 LICHTWERTE = ("helligkeit", "tempo", "farbe")
 NAMEN = {"helligkeit": "Helligkeit", "tempo": "Tempo", "farbe": "Farbe"}
+GERAETEWERTE = {"schlaf": "Schlafzeit", "entprellung": "Entprellung"}
 
 
 class Punkt(QWidget):
@@ -53,7 +54,7 @@ class Hauptfenster(QMainWindow):
         self.strich_offen = None    # Farbstand vor dem laufenden Pinselstrich
         self.farben = speicher.farben_laden()
         self.farben_alt = dict(self.farben)
-        self._stand_setzen(dict(modus=STANDARD["modus"]), {}, STANDARD["entprellung"])
+        self._stand_setzen(dict(modus=STANDARD["modus"]), {}, STANDARD)
 
         self.arbeiter = Arbeiter(self)
         self.setWindowTitle("K95-Client")
@@ -95,8 +96,8 @@ class Hauptfenster(QMainWindow):
         self.geraet = SeiteGeraet()
         self.stapel.addWidget(self.display)
         self.stapel.addWidget(self.geraet)
-        self.geraet.pfad.setText("Effekte und Entprellung, ohne Tastenfarben. Der Originalzustand liegt nach "
-                                 "der ersten Änderung im Ordner k95-client.")
+        self.geraet.pfad.setText("Alles außer Tastenfarben. Der Originalzustand liegt nach der ersten Änderung im "
+                                 "Ordner k95-client.")
         self.geraet.pfad.setToolTip(protokoll.ordner())
 
         self.setCentralWidget(mitte)
@@ -170,7 +171,7 @@ class Hauptfenster(QMainWindow):
         self.display.bild.bild_gewechselt.connect(self._kleines_display)
         self.geraet.neu_verbinden.connect(self.neu_verbinden)
         self.geraet.uhr.connect(self.uhr_stellen)
-        self.geraet.entprellung.connect(self.entprellung_aendern)
+        self.geraet.geaendert.connect(self.wert_aendern)
         self.geraet.sichern.connect(self.sichern)
         self.geraet.wiederherstellen.connect(self.wiederherstellen)
         self.geraet.zuruecksetzen.connect(self.alles_zuruecksetzen)
@@ -224,7 +225,7 @@ class Hauptfenster(QMainWindow):
     def _alles_zeigen(self):
         entwurf = self.entwurf
         self.licht.zeigen(entwurf)
-        self.geraet.zeigen(entwurf["entprellung"])
+        self.geraet.zeigen(entwurf)
         self.bild.licht_setzen(entwurf["modus"], entwurf["helligkeit"], entwurf["tempo"], entwurf["farbe"])
         self.bild.farben_setzen(self.farben)
         self._offenes_zeigen()
@@ -275,12 +276,16 @@ class Hauptfenster(QMainWindow):
 
     # --------------------------------------------- Gespeichert und Entwurf
 
-    def _stand_setzen(self, licht, werte, entprellung):
+    def _stand_setzen(self, licht, werte, geraetewerte):
         """Uebernimmt, was in der Tastatur gespeichert ist, als Ausgangspunkt."""
         self.werte = werte              # Modus -> gespeicherte Werte
         self.modus = licht["modus"]
-        self.prellen = entprellung
-        self.entwurf = dict(modus=self.modus, entprellung=entprellung, **self._werte_von(self.modus))
+        self.geraetewerte = {name: geraetewerte[name] for name in GERAETEWERTE}
+        self._entwurf_neu()
+
+    def _entwurf_neu(self):
+        """Der Entwurf entspricht wieder dem Gespeicherten."""
+        self.entwurf = dict(modus=self.modus, **self.geraetewerte, **self._werte_von(self.modus))
 
     def _werte_von(self, modus):
         standard = {name: STANDARD[name] for name in LICHTWERTE}
@@ -293,8 +298,7 @@ class Hauptfenster(QMainWindow):
         namen += [NAMEN[n] for n in LICHTWERTE if self.entwurf[n] != gespeichert[n]]
         if self.farben != self.farben_alt:
             namen.append("Tastenfarben")
-        if self.entwurf["entprellung"] != self.prellen:
-            namen.append("Entprellung")
+        namen += [wort for n, wort in GERAETEWERTE.items() if self.entwurf[n] != self.geraetewerte[n]]
         return namen
 
     def effekt_waehlen(self, modus):
@@ -305,14 +309,11 @@ class Hauptfenster(QMainWindow):
         self.entwurf[name] = wert
         self._alles_zeigen()
 
-    def entprellung_aendern(self, wert):
-        self.wert_aendern("entprellung", wert)
-
     def verwerfen(self):
         if self.frage.isVisible() or self.arbeiter.beschaeftigt:
             return
         self._farben_setzen(dict(self.farben_alt))
-        self.entwurf = dict(modus=self.modus, entprellung=self.prellen, **self._werte_von(self.modus))
+        self._entwurf_neu()
         self._alles_zeigen()
 
     # ------------------------------------------------------- Tastenfarben
@@ -379,9 +380,11 @@ class Hauptfenster(QMainWindow):
         if licht_offen:
             schritte.append(lambda: tastatur.effekt(modus, **werte))
             fertig.append(lambda: self._licht_gemerkt(modus, werte))
-        if entwurf["entprellung"] != self.prellen:
-            schritte.append(lambda: tastatur.entprellung(entwurf["entprellung"]))
-            fertig.append(lambda: setattr(self, "prellen", entwurf["entprellung"]))
+        for name, schreiben in (("schlaf", tastatur.schlaf), ("entprellung", tastatur.entprellung)):
+            wert = entwurf[name]
+            if wert != self.geraetewerte[name]:
+                schritte.append(lambda schreiben=schreiben, wert=wert: schreiben(wert))
+                fertig.append(lambda name=name, wert=wert: self.geraetewerte.update({name: wert}))
 
         def arbeit():
             for schritt in schritte:
@@ -448,7 +451,7 @@ class Hauptfenster(QMainWindow):
 
     def _verbunden(self, ergebnis):
         self.tastatur, licht, werte = ergebnis
-        self._stand_setzen(licht, werte, licht["entprellung"])
+        self._stand_setzen(licht, werte, licht)
         self._alles_zeigen()
 
     def _trennen(self):
@@ -629,8 +632,8 @@ class Hauptfenster(QMainWindow):
     def alles_zuruecksetzen(self):
         if self._bereit():
             self.frage.fragen("Alles zurücksetzen",
-                              "Effekte, Entprellung und Tastenfarben auf Standard setzen?\n\nEffekte und "
-                              "Entprellung werden vorher gesichert, eigene Tastenfarben gehen verloren.",
+                              "Effekte, Schlafzeit, Entprellung und Tastenfarben auf Standard setzen?\n\nEigene "
+                              "Tastenfarben gehen verloren, der Rest wird vorher gesichert.",
                               "Zurücksetzen", self._zuruecksetzen)
 
     def _zuruecksetzen(self):

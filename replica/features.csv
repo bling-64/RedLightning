@@ -6,8 +6,8 @@ Verbindung per Kabel und Funk,Geraet,must,yes,yes,
 Bild und GIF aufs Display,Display,must,yes,partial,kein Bildeditor mit Ebenen; am Geraet ungetestet
 Tasten umbelegen (Standard FN1 FN2 Tap),Tasten,must,yes,no,Datenformat von 0x03 nicht dokumentiert
 Makros aufnehmen und zuweisen,Tasten,should,yes,no,Datenformat von 0x05 nicht dokumentiert
-Entprellung,Geraet,should,yes,yes,
-Schlafzeit,Geraet,should,yes,no,Bedeutung der Werte nicht gesichert
+Entprellung,Geraet,should,yes,yes,Stelle 0x03 von 0 bis 4; am Geraet ungetestet
+Schlafzeit,Geraet,should,yes,yes,Stelle 0x18 in 30-Sekunden-Schritten; am Geraet ungetestet
 Uhr im Display stellen,Display,should,yes,yes,
 Profile importieren und exportieren,Geraet,should,yes,partial,Sicherung ohne Tastenfarben und Tastenbelegung
 Eigene RGB-Farbe fuer Effekte,Licht,should,yes,no,nur die 8 Farbplaetze der Tastatur

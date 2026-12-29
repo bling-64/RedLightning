@@ -91,6 +91,7 @@ EFFEKTE = {
 }
 MODUS_EIGENE = 21
 
-# Standardwerte: Stand einer K95 vor der ersten Aenderung (Stufen 0-4, Farbplatz 7 = Bunt)
-STANDARD = {"modus": 11, "helligkeit": 4, "tempo": 4, "farbe": 7, "entprellung": 4}
+# Standardwerte: Stand einer K95 vor der ersten Aenderung (Stufen 0-4, Farbplatz 7 = Bunt,
+# schlaf in Schritten von 30 Sekunden)
+STANDARD = {"modus": 11, "helligkeit": 4, "tempo": 4, "farbe": 7, "entprellung": 1, "schlaf": 4}
 WEISS = (255, 255, 255)

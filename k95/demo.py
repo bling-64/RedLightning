@@ -5,7 +5,8 @@ from .tastatur import Funk, Kabel, Tastatur
 def _start_konfig():
     k = bytearray(128)
     k[10] = 11
-    k[0x18] = 4
+    k[0x03] = 1         # Entprellung
+    k[0x18] = 4         # Schlafzeit: 2 Minuten
     k[0x38] = k[0x39] = 0xFF
     for i in range(0x3A, 0x60, 2):
         k[i] = 0x14

@@ -24,6 +24,7 @@ def terminal(args):
             print("Verbindung: ", tastatur.kanal.name)
             print("Effekt:     ", name)
             print("Helligkeit: ", licht["helligkeit"] + 1, "von 5")
+            print("Schlafzeit: ", protokoll.schlaf_text(licht["schlaf"]))
             print("Entprellung:", licht["entprellung"])
         elif args.befehl == "uhr":
             tastatur.uhr_stellen()

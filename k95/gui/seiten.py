@@ -2,6 +2,7 @@
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
+from ..tastatur import MAX_ENTPRELLUNG, SCHLAFZEITEN, schlaf_text
 from ..tasten import EFFEKTE, STANDARD, ZONEN, TASTEN
 from . import stil
 from .bausteine import Farbplaetze, Fortschritt, Knopf, Regler, Zahlenfeld, Zeile, text
@@ -289,7 +290,7 @@ class SeiteDisplay(QWidget):
 class SeiteGeraet(QWidget):
     neu_verbinden = Signal()
     uhr = Signal()
-    entprellung = Signal(int)
+    geaendert = Signal(str, int)            # Name des Werts, neuer Wert
     sichern = Signal()
     wiederherstellen = Signal()
     zuruecksetzen = Signal()
@@ -301,14 +302,15 @@ class SeiteGeraet(QWidget):
         self.verbindung = self._abschnitt("Verbindung", "Nicht verbunden", [self.knopf_verbinden])
         self.knopf_uhr = self._knopf("Auf PC-Zeit stellen", self.uhr)
         self._abschnitt("Uhr im Display", "Übernimmt Datum und Uhrzeit dieses Computers.", [self.knopf_uhr])
+        self._abschnitt("Schlafzeit", "Ohne Kabel schläft die Tastatur nach dieser Pause ein.", [self._schlaf_bauen()])
         self._abschnitt("Entprellung", "Höher hilft, wenn Tasten doppelt auslösen. Niedriger reagiert "
                         "schneller.", [self._entprellung_bauen()])
         self.knopf_sichern = self._knopf("Sichern …", self.sichern)
         self.knopf_laden = self._knopf("Wiederherstellen …", self.wiederherstellen)
         self.pfad = self._abschnitt("Sicherung", "", [self.knopf_sichern, self.knopf_laden])
         self.knopf_reset = self._knopf("Alles zurücksetzen …", self.zuruecksetzen, "gefahr")
-        self._abschnitt("Alles zurücksetzen", "Effekte, Entprellung und Tastenfarben auf Standard. Uhr und "
-                        "Display-Bild bleiben.", [self.knopf_reset])
+        self._abschnitt("Alles zurücksetzen", "Effekte, Schlafzeit, Entprellung und Tastenfarben auf "
+                        "Standard. Uhr und Display-Bild bleiben.", [self.knopf_reset])
         self.kasten.addStretch()
         self.setMaximumWidth(760)
 
@@ -338,25 +340,41 @@ class SeiteGeraet(QWidget):
         self.kasten.addLayout(reihe)
         return erklaerung
 
-    def _entprellung_bauen(self):
-        self.regler = Regler(1, 30)
-        self.regler.setFixedWidth(160)
-        self.regler.setAccessibleName("Entprellung")
-        self.stufe = Zeile("", self.regler)
-        self.stufe.name.hide()
-        self.stufe.wert.setFixedWidth(24)
-        self.stufe.reset.setToolTip("Entprellung auf Standard")
-        reihe = self.stufe.layout()
+    def _regler_bauen(self, name, von, bis, breite):
+        """Regler mit Wert rechts und Zuruecksetzen links."""
+        regler = Regler(von, bis, rasten=True)
+        regler.setFixedWidth(160)
+        regler.setAccessibleName(name)
+        zeile = Zeile("", regler)
+        zeile.name.hide()
+        zeile.wert.setFixedWidth(breite)
+        zeile.reset.setToolTip(f"{name} auf Standard")
+        reihe = zeile.layout()
         reihe.takeAt(reihe.count() - 1)             # kein Dehnraum rechts
-        reihe.removeWidget(self.stufe.reset)        # der Pfeil kommt links vor den Regler
-        reihe.insertWidget(0, self.stufe.reset)
-        self.regler.valueChanged.connect(self.entprellung)
-        self.stufe.reset.clicked.connect(lambda: self.regler.setValue(STANDARD["entprellung"]))
-        return self.stufe
+        reihe.removeWidget(zeile.reset)             # der Pfeil kommt links vor den Regler
+        reihe.insertWidget(0, zeile.reset)
+        return zeile
 
-    def zeigen(self, wert):
-        self.regler.blockSignals(True)
-        self.regler.setValue(wert)
-        self.regler.blockSignals(False)
-        self.regler.folgen()
-        self.stufe.zeigen(str(wert), True, wert != STANDARD["entprellung"])
+    def _entprellung_bauen(self):
+        self.prellen = self._regler_bauen("Entprellung", 0, MAX_ENTPRELLUNG, 88)
+        self.prellen.element.valueChanged.connect(lambda wert: self.geaendert.emit("entprellung", wert))
+        self.prellen.reset.clicked.connect(lambda: self.geaendert.emit("entprellung", STANDARD["entprellung"]))
+        return self.prellen
+
+    def _schlaf_bauen(self):
+        self.schlaf = self._regler_bauen("Schlafzeit", 0, len(SCHLAFZEITEN) - 1, 88)
+        self.schlaf.element.valueChanged.connect(lambda i: self.geaendert.emit("schlaf", SCHLAFZEITEN[i]))
+        self.schlaf.reset.clicked.connect(lambda: self.geaendert.emit("schlaf", STANDARD["schlaf"]))
+        return self.schlaf
+
+    def zeigen(self, entwurf):
+        schlaf, prellen = entwurf["schlaf"], entwurf["entprellung"]
+        # ein Wert, den es im Original nicht gibt, steht beim naechstliegenden
+        stelle = SCHLAFZEITEN.index(0 if schlaf == 0 else min(SCHLAFZEITEN[:-1], key=lambda z: abs(z - schlaf)))
+        for zeile, regler, wort, name in ((self.schlaf, stelle, schlaf_text(schlaf), "schlaf"),
+                                          (self.prellen, prellen, f"Stufe {prellen}", "entprellung")):
+            zeile.element.blockSignals(True)
+            zeile.element.setValue(regler)
+            zeile.element.blockSignals(False)
+            zeile.element.folgen()
+            zeile.zeigen(wort, True, entwurf[name] != STANDARD[name])

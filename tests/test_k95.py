@@ -104,17 +104,30 @@ class Geraet(Basis):
         k = self.tastaturen[0]
         original = k.konfig()
         k.effekt(1, 0, 0, 0)
-        k.entprellung(9)
-        self.assertEqual(k.licht()["entprellung"], 9)
+        k.entprellung(3)
+        k.schlaf(20)
+        self.assertEqual((k.licht()["entprellung"], k.licht()["schlaf"]), (3, 20))
+        self.assertEqual((k.konfig()[0x03], k.konfig()[0x18]), (3, 20))
         k.wiederherstellen(os.path.join(self.tmp.name, "original.json"))
         self.assertEqual(k.konfig(), original)
+
+    def test_ungueltige_geraetewerte(self):
+        k = self.tastaturen[0]
+        for schreiben, wert in ((k.entprellung, 5), (k.entprellung, -1), (k.schlaf, 5), (k.schlaf, 41)):
+            with self.assertRaises(t.TastaturFehler):
+                schreiben(wert)
+
+    def test_schlaf_text(self):
+        self.assertEqual([t.schlaf_text(z) for z in (0, 1, 2, 3, 4, 40)],
+                         ["Nie", "30 Sekunden", "1 Minute", "1,5 Minuten", "2 Minuten", "20 Minuten"])
 
     def test_alles_zuruecksetzen(self):
         for k in self.tastaturen:
             start = k.konfig()
             k.eigene_farben({0: (1, 2, 3)}, 1)
             k.effekt(2, 0, 1, 3)
-            k.entprellung(20)
+            k.entprellung(4)
+            k.schlaf(0)
             vorher = k.konfig()
             k.alles_zuruecksetzen()
             self.assertEqual(k.konfig(), start)     # Demo startet mit den Werten der echten K95
