@@ -9,6 +9,8 @@ from .bilder import PAUSE
 from .displaybild import Displaybild
 from .farbfeld import Farbfeld, Farbreihe
 from .liste import Liste
+from .schnellwahl import Schnellwahl
+from .zuschnitt import Zuschnitt
 
 MODI = [effekt[0] for effekt in EFFEKTE.values()]
 PINSEL_VORSCHLAEGE = [(230, 197, 148), (255, 255, 255), (255, 60, 50), (255, 150, 30), (80, 220, 100),
@@ -175,6 +177,7 @@ class SeiteTasten(QWidget):
 
 class SeiteDisplay(QWidget):
     oeffnen = Signal()
+    zuschneiden = Signal()
     datei = Signal(str)             # hineingezogene Datei
     laden = Signal()
     neu_verbinden = Signal()
@@ -188,14 +191,25 @@ class SeiteDisplay(QWidget):
         mitte.addStretch()
         mitte.addWidget(self.spalte)
         mitte.addStretch()
-        kasten = spalte(self.spalte, abstand=12)
+        aussen = spalte(self.spalte)
+        self.normal = QWidget()             # beim Zuschneiden ersetzt durch self.zuschnitt
+        aussen.addWidget(self.normal)
+        self.zuschnitt = Zuschnitt()
+        self.zuschnitt.hide()
+        aussen.addWidget(self.zuschnitt)
+        aussen.addStretch()
+        kasten = spalte(self.normal, abstand=12)
         self.bild = Displaybild()
         kasten.addWidget(self.bild)
         self.info = text("Noch kein Bild gewählt. Das Display hat 240 × 135 Pixel.", farbe=stil.TEXT2,
                          umbruch=True)
         kasten.addWidget(self.info)
+        self.schnellwahl = Schnellwahl()
+        kasten.addWidget(self.schnellwahl)
 
         self.knopf_oeffnen = Knopf("Datei öffnen …", symbol="oeffnen")
+        self.knopf_schneiden = Knopf("Zuschneiden", symbol="schneiden")
+        self.knopf_schneiden.clicked.connect(self.zuschneiden)
         self.pause = Zahlenfeld(PAUSE)
         self.pause.setAccessibleName("Pause je Bild in Millisekunden")
         self.pause_zeile = Zeile("Pause", self.pause, mit_wert=False)
@@ -205,10 +219,10 @@ class SeiteDisplay(QWidget):
         self.knopf_oeffnen.clicked.connect(self.oeffnen)
         self.pause.textChanged.connect(self._pause_geaendert)
         self.pause_zeile.reset.clicked.connect(lambda: self.pause.setText(str(PAUSE)))
-        kasten.addLayout(zeile(self.knopf_oeffnen, 16, self.pause_zeile))
+        kasten.addLayout(zeile(self.knopf_oeffnen, self.knopf_schneiden))
+        kasten.addLayout(zeile(self.pause_zeile))
         kasten.addWidget(self._upload_bauen())
         kasten.addWidget(self._funk_bauen())
-        kasten.addStretch()
         self.schirm_breite(480)
         self._pause_geaendert()
 
@@ -240,10 +254,21 @@ class SeiteDisplay(QWidget):
     def schirm_breite(self, breite):
         self.bild.schirm_breite(breite)
         self.spalte.setFixedWidth(self.bild.width())
+        self.schnellwahl.breite_setzen(self.bild.width())
+        self.zuschnitt.breite_setzen(self.bild.width(), self.bild.height())
+
+    def schneiden_zeigen(self, an):
+        if not an:
+            self.zuschnitt.schliessen()
+            if self.zuschnitt.isAncestorOf(self.focusWidget() or self):
+                self.focusWidget().clearFocus()     # sonst springt der Fokusrahmen auf "Datei öffnen"
+        self.normal.setVisible(not an)
+        self.zuschnitt.setVisible(an)
 
     def ueber_funk(self, funk):
         self.upload.setVisible(not funk)
         self.funk.setVisible(funk)
+        self.pause_zeile.setVisible(not funk)       # nur fuer den Upload wichtig, spart Platz
 
     def _pause_geaendert(self):
         wert = self.pause.zahl()

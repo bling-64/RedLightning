@@ -16,6 +16,7 @@ from k95.demo import verbinden_funk, verbinden_kabel
 from k95.tasten import EFFEKTE, WEISS
 
 try:
+    from PySide6.QtCore import QPoint, Qt
     from PySide6.QtGui import QColor, QImage
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
@@ -23,7 +24,7 @@ except ImportError:
     QApplication = None
 else:
     from k95.gui import stil
-    from k95.gui.bilder import bilder_laden, rgb_bytes
+    from k95.gui.bilder import bilder_laden, erstes_bild, rgb_bytes, schnitt_pruefen, suchbilder
     from k95.gui.fenster import Hauptfenster
 
 
@@ -109,6 +110,38 @@ class Bilder(Basis):
             bilder_laden(self.pfad("x.png"))
 
 
+    def test_schnitt(self):
+        farben = [(i * 5, 0, 80) for i in range(50)]
+        gif_schreiben(self.pfad("x.gif"), farben, 200)
+        with open(self.pfad("x.gif"), "rb") as datei:
+            daten = datei.read()
+        schnitt = {"feld": [0.25, 0.25, 0.5, 0.28125], "von": 45, "bis": 48}
+        bilder, _, gekuerzt = bilder_laden(daten, schnitt)
+        self.assertEqual((len(bilder), gekuerzt), (3, False))
+        self.assertEqual(bilder[0].pixelColor(0, 0).getRgb()[:3], farben[45])       # kein schwarzer Rand
+        self.assertEqual(erstes_bild(daten, schnitt).pixelColor(9, 9).getRgb()[:3], farben[45])
+        alle, groesse = suchbilder(daten)
+        self.assertEqual((len(alle), groesse.width()), (50, 4))
+
+    def test_ausschnitt_trifft_die_stelle(self):
+        quelle = QImage(320, 360, QImage.Format.Format_RGB32)       # oben rot, unten blau
+        for y in range(360):
+            for x in range(320):
+                quelle.setPixelColor(x, y, QColor("#ff0000" if y < 180 else "#0000ff"))
+        quelle.save(self.pfad("x.png"))
+        for oben, farbe in ((0.0, (255, 0, 0)), (0.5, (0, 0, 255))):
+            bild = bilder_laden(self.pfad("x.png"), {"feld": [0, oben, 1, 0.5], "von": 0, "bis": 1})[0][0]
+            for punkt in ((0, 0), (239, 134)):
+                self.assertEqual(bild.pixelColor(*punkt).getRgb()[:3], farbe)
+
+    def test_schnitt_pruefen(self):
+        self.assertIsNone(schnitt_pruefen(None))
+        for schlecht in ({}, 3, {"feld": [0, 0, 2, 1], "von": 0, "bis": 1}, {"feld": None, "von": 0, "bis": 41},
+                         {"feld": None, "von": 2, "bis": 2}, {"feld": [0, float("nan"), 1, 1], "von": 0, "bis": 1}):
+            with self.assertRaises((ValueError, KeyError, TypeError)):
+                schnitt_pruefen(schlecht)
+
+
 class Oberflaeche(Basis):
     def fenster(self, verbinden=verbinden_kabel):
         f = Hauptfenster(verbinden)
@@ -186,6 +219,116 @@ class Oberflaeche(Basis):
         geraet = f.tastatur.kanal.geraet
         hochgeladen = b"".join(geraet.bilder[0, n] for n in range(127))
         self.assertEqual(hochgeladen, t.rgb565(rgb_bytes(f.bilder[0])))
+
+    def hochladen(self, f, farbe, name):
+        gif_schreiben(self.pfad(name), [farbe, (0, 0, 0)], 100)
+        f.bild_oeffnen(self.pfad(name))
+        f.bild_senden()
+        self.warten(f)
+
+    def test_schnellwahl(self):
+        f = self.fenster()
+        f.bild_oeffnen(self.pfad("gibt_es_nicht.gif"))
+        for i in range(8):
+            self.hochladen(f, (i * 20, 0, 90), f"{i}.gif")
+            os.remove(self.pfad(f"{i}.gif"))            # die Kopie muss reichen
+        self.assertEqual([e["name"] for e in f.schnellwahl.eintraege], [f"{i}.gif" for i in range(7, 1, -1)])
+        self.assertEqual(len(os.listdir(self.pfad("bilder"))), 6)
+        erster = f.schnellwahl.eintraege[-1]["id"]
+        f.display.pause.setText("250")
+        f.display.schnellwahl.kacheln[erster].click()
+        self.assertEqual(f.display.pause.text(), "100")
+        self.assertNotEqual(f.schnellwahl.aktuell, erster)  # nur Vorschau, noch nicht geladen
+        f.bild_senden()
+        self.warten(f)
+        self.assertEqual((f.schnellwahl.aktuell, f.schnellwahl.eintraege[0]["id"]), (erster, erster))
+        neu = self.fenster()                            # nach einem Neustart
+        self.assertEqual(neu.schnellwahl.aktuell, erster)
+        self.assertEqual(len(neu.bilder), 2)
+        self.assertTrue(neu.display.schnellwahl.kacheln[erster].aktuell)
+        neu.schnellwahl_entfernen(erster)
+        self.assertIsNone(neu.schnellwahl.aktuell)
+        self.assertEqual(len(os.listdir(self.pfad("bilder"))), 5)
+
+    def test_zuschneiden(self):
+        f = self.fenster()
+        self.assertFalse(f.display.knopf_schneiden.isEnabled())
+        f.leiste.waehlen(2)
+        gif_schreiben(self.pfad("x.gif"), [(i * 4, 0, 0) for i in range(60)], 100)
+        f.bild_oeffnen(self.pfad("x.gif"))
+        os.remove(self.pfad("x.gif"))                   # die Datei wird nicht mehr gebraucht
+        z = f.display.zuschnitt
+        f.display.knopf_schneiden.click()
+        self.assertTrue(z.isVisible())
+        self.assertFalse(f.display.normal.isVisible())
+        z.ausschnitt.vergroessern(0.5)
+        z.ausschnitt.verschieben(5, -5)                 # bleibt im Bild
+        x, y, breite, hoehe = z.ausschnitt.feld
+        self.assertAlmostEqual(x + breite, 1)
+        self.assertEqual(y, 0)
+        self.assertAlmostEqual(breite / hoehe, 16 / 9)
+        z.leiste.bis_setzen(60)
+        self.assertEqual((z.leiste.von, z.leiste.bis), (20, 60))    # hoechstens 40 Bilder
+        z.leiste.von_setzen(50)
+        z.knopf_ok.click()
+        self.assertFalse(z.isVisible())
+        self.assertEqual(len(f.bilder), 10)
+        self.assertEqual(f.bilder[0].pixelColor(0, 0).red(), 200)
+        self.assertIn("zugeschnitten", f.display.info.text())
+        schnitt = f.quelle[2]
+        f.bild_senden()
+        self.warten(f)
+        neu = self.fenster()                            # nach einem Neustart
+        self.assertEqual((len(neu.bilder), neu.quelle[2]), (10, schnitt))
+        neu.leiste.waehlen(2)
+        neu.display.knopf_schneiden.click()             # der alte Schnitt laesst sich weiter aendern
+        z = neu.display.zuschnitt
+        self.assertEqual((len(z.bilder), z.schnitt()), (60, schnitt))
+        z.ganz.click()
+        z.leiste.von_setzen(0)
+        z.leiste.bis_setzen(40)
+        self.assertIsNone(z.schnitt())                  # nichts geschnitten
+        QTest.keyClick(z.ausschnitt, Qt.Key.Key_Escape)
+        self.assertFalse(z.isVisible())
+        self.assertEqual(neu.quelle[2], schnitt)
+
+    def test_zuschneiden_mit_der_maus(self):
+        f = self.fenster()
+        f.leiste.waehlen(2)
+        gif_schreiben(self.pfad("x.gif"), [(1, 2, 3)], 100)
+        f.bild_oeffnen(self.pfad("x.gif"))
+        f.zuschneiden()
+        z = f.display.zuschnitt
+        self.assertFalse(z.zeit.isVisible())            # ein einzelnes Bild hat keine Zeitleiste
+        a, links = z.ausschnitt, Qt.MouseButton.LeftButton
+        rahmen = a._rahmen()
+        ecke, ziel = rahmen.bottomRight().toPoint(), rahmen.center().toPoint()
+        QTest.mousePress(a, links, pos=ecke)
+        QTest.mouseMove(a, ziel)
+        QTest.mouseRelease(a, links, pos=ziel)
+        self.assertAlmostEqual(a.feld[2], 0.5, delta=0.02)
+        self.assertAlmostEqual(a.feld[0], 0, delta=0.001)
+        mitte = a._rahmen().center().toPoint()
+        QTest.mousePress(a, links, pos=mitte)
+        QTest.mouseMove(a, mitte + QPoint(30, 0))
+        QTest.mouseRelease(a, links, pos=mitte)
+        self.assertAlmostEqual(a.feld[0] * a._bildflaeche().width(), 30, delta=1.5)
+
+    def test_abgebrochener_upload_loescht_markierung(self):
+        f = self.fenster()
+        self.hochladen(f, (9, 9, 9), "a.gif")
+        self.assertIsNotNone(f.schnellwahl.aktuell)
+        with mock.patch.object(f.tastatur.kanal, "bilder_senden", side_effect=t.TastaturFehler("weg")):
+            f.bild_senden()
+            self.warten(f)
+        self.assertIsNone(f.schnellwahl.aktuell)
+        self.assertEqual(len(f.schnellwahl.eintraege), 1)
+
+    def test_kaputte_schnellwahl(self):
+        for inhalt in ("", "[]", '{"aktuell": 3, "eintraege": [{"id": "../x", "name": 1, "pause": 2}]}'):
+            with open(self.pfad("verlauf.json"), "w") as datei:
+                datei.write(inhalt)
+            self.assertEqual(self.fenster().schnellwahl.eintraege, [])
 
     def test_funk_zeigt_hinweis(self):
         f = self.fenster(verbinden_funk)

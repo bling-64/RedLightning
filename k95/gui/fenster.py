@@ -2,19 +2,20 @@
 import os
 import time
 
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QMainWindow, QStackedWidget, QWidget
+from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QMainWindow, QStackedWidget, QWidget
 
 from .. import tastatur as protokoll
 from ..tasten import MODUS_EIGENE, STANDARD
 from . import speicher, stil
 from .arbeiter import Arbeiter
 from .bausteine import Knopf, Schalter, maler_fuer, text
-from .bilder import PAUSE_BIS, PAUSE_VON, bilder_laden, rgb_bytes
+from .bilder import PAUSE_BIS, PAUSE_VON, bilder_laden, erstes_bild, rgb_bytes, suchbilder
 from .huelle import Meldung, Rueckfrage, Seitenleiste, Speicherleiste, Uebergang
 from .seiten import SeiteDisplay, SeiteGeraet, SeiteLicht, SeiteTasten, spalte
 from .tastaturbild import BREITE, HOEHE, Tastaturbild
+from .verlauf import Verlauf
 
 TITEL = ["Licht", "Tasten", "Display", "Gerät"]
 LICHTWERTE = ("helligkeit", "tempo", "farbe")
@@ -46,6 +47,8 @@ class Hauptfenster(QMainWindow):
         self.verbinden = verbinden
         self.tastatur = None
         self.bilder = []
+        self.quelle = None          # (Dateiinhalt, Name, Schnitt) des Bildes in der Vorschau
+        self.schnellwahl = Verlauf()
         self.verlauf = []           # fruehere Farbstaende fuer "Rueckgaengig"
         self.strich_offen = None    # Farbstand vor dem laufenden Pinselstrich
         self.farben = speicher.farben_laden()
@@ -60,6 +63,9 @@ class Hauptfenster(QMainWindow):
         self.resize(1120, 720)
         self.seite_wechseln(0)
         self._alles_zeigen()
+        self._schnellwahl_zeigen()
+        if self.schnellwahl.aktuell:
+            self.schnellwahl_oeffnen(self.schnellwahl.aktuell)
         self.neu_verbinden()
 
     # ------------------------------------------------------------- Aufbau
@@ -154,8 +160,13 @@ class Hauptfenster(QMainWindow):
         self.tasten.uebertragen.connect(self.farben_uebertragen)
         self.display.oeffnen.connect(self.bild_waehlen)
         self.display.datei.connect(self.bild_oeffnen)
+        self.display.zuschneiden.connect(self.zuschneiden)
+        self.display.zuschnitt.uebernehmen.connect(self.zuschnitt_uebernehmen)
+        self.display.zuschnitt.abbrechen.connect(lambda: self.display.schneiden_zeigen(False))
         self.display.laden.connect(self.bild_senden)
         self.display.neu_verbinden.connect(self.neu_verbinden)
+        self.display.schnellwahl.gewaehlt.connect(self.schnellwahl_oeffnen)
+        self.display.schnellwahl.entfernen.connect(self.schnellwahl_entfernen)
         self.display.bild.bild_gewechselt.connect(self._kleines_display)
         self.geraet.neu_verbinden.connect(self.neu_verbinden)
         self.geraet.uhr.connect(self.uhr_stellen)
@@ -198,7 +209,7 @@ class Hauptfenster(QMainWindow):
         breite = self.width() - self.leiste.width() - 48
         einheit = min(breite / BREITE, (self.height() - 400) / 6.6, 60)
         self.bild.setFixedHeight(round(einheit * HOEHE))
-        self.display.schirm_breite(max(384, min(640, (self.height() - 370) * 16 // 9)))
+        self.display.schirm_breite(max(384, min(640, (self.height() - 450) * 16 // 9)))
 
     def changeEvent(self, ereignis):
         super().changeEvent(ereignis)
@@ -233,6 +244,8 @@ class Hauptfenster(QMainWindow):
                       self.speicherleiste.knopf_verwerfen):
             knopf.setEnabled(frei)
         self.display.knopf_laden.setEnabled(bereit and bool(self.bilder))
+        self.display.knopf_schneiden.setEnabled(frei and bool(self.bilder))
+        self.display.zuschnitt.knopf_ok.setEnabled(frei)
         self.tasten.knopf_zurueck.setEnabled(bool(self.verlauf))
         self._status_zeigen()
 
@@ -257,6 +270,7 @@ class Hauptfenster(QMainWindow):
             wort = f"Verbindung verloren: {wort}"
         self.display.stand.setText("")
         self.display.balken.setzen(0)
+        self._schnellwahl_zeigen()      # ein abgebrochener Upload hat die Markierung geloescht
         self.melden(wort, "fehler")
 
     # --------------------------------------------- Gespeichert und Entwurf
@@ -460,19 +474,76 @@ class Hauptfenster(QMainWindow):
         if pfad:
             self.bild_oeffnen(pfad)
 
-    def bild_oeffnen(self, pfad):
+    def schnellwahl_oeffnen(self, kennung):
+        eintrag = self.schnellwahl.finden(kennung)
+        if self.bild_oeffnen(self.schnellwahl.pfad(kennung), eintrag["name"], eintrag["pause"],
+                             eintrag["schnitt"]):
+            self.display.schnellwahl.markieren(kennung)
+
+    def schnellwahl_entfernen(self, kennung):
         if self.arbeiter.beschaeftigt:
             return
         try:
-            bilder, pause, gekuerzt = bilder_laden(pfad)
+            self.schnellwahl.entfernen(kennung)
+        except OSError as e:
+            self.melden(f"Schnellwahl kann nicht gespeichert werden: {e}", "fehler")
+        self._schnellwahl_zeigen()
+
+    def _schnellwahl_zeigen(self):
+        kleine = {e["id"]: erstes_bild(self.schnellwahl.pfad(e["id"]), e["schnitt"])
+                  for e in self.schnellwahl.eintraege}
+        lesbar = [e for e in self.schnellwahl.eintraege if kleine[e["id"]] is not None]
+        self.display.schnellwahl.zeigen(lesbar, kleine, self.schnellwahl.aktuell)
+
+    def bild_oeffnen(self, pfad, name=None, pause=None, schnitt=None):
+        """Zeigt eine Datei in der Vorschau. name, pause und schnitt kommen aus der Schnellwahl."""
+        if self.arbeiter.beschaeftigt:
+            return False
+        try:
+            with open(pfad, "rb") as datei:
+                daten = datei.read()
+            self._vorschau_setzen((daten, name or os.path.basename(pfad), schnitt), pause)
         except (OSError, ValueError) as e:
             self.melden(f"Bild kann nicht geöffnet werden: {e}", "fehler")
+            return False
+        return True
+
+    def zuschneiden(self):
+        """Oeffnet die Zuschneide-Ansicht mit dem ungeschnittenen Original."""
+        if self.arbeiter.beschaeftigt or not self.quelle:
             return
-        self.bilder = bilder
+        daten, _, schnitt = self.quelle
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)       # lange GIFs brauchen einen Moment
+        try:
+            bilder, groesse = suchbilder(daten)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.display.schneiden_zeigen(True)
+        self.display.zuschnitt.oeffnen(bilder, groesse, schnitt, self.display.bild.takt.interval())
+
+    def zuschnitt_uebernehmen(self, schnitt):
+        if self.arbeiter.beschaeftigt:
+            return
+        daten, name, alt = self.quelle
+        if schnitt == alt:
+            self.display.schneiden_zeigen(False)
+        else:
+            self._vorschau_setzen((daten, name, schnitt), self.display.bild.takt.interval())
+
+    def _vorschau_setzen(self, quelle, pause):
+        """quelle: (Dateiinhalt, Name, Schnitt). Ohne pause gilt die aus der Datei."""
+        daten, name, schnitt = quelle
+        bilder, pause_datei, gekuerzt = bilder_laden(daten, schnitt)
+        pause = pause or pause_datei
+        self.quelle, self.bilder = quelle, bilder
+        self.display.schneiden_zeigen(False)
+        self.display.schnellwahl.markieren(None)
         self.display.pause.setText(str(pause))
         self.display.bild.setzen(bilder, pause)
         anzahl = "1 Bild" if len(bilder) == 1 else f"{len(bilder)} Bilder"
-        wort = f"{os.path.basename(pfad)}: {anzahl}, Upload etwa {len(bilder) * 9} Sekunden"
+        wort = f"{name}: {anzahl}, Upload etwa {len(bilder) * 9} Sekunden"
+        if schnitt:
+            wort += ", zugeschnitten"
         if gekuerzt:
             wort += f" (auf {len(bilder)} Bilder gekürzt)"
         self.display.info.setText(wort)
@@ -487,21 +558,37 @@ class Hauptfenster(QMainWindow):
         if pause is None or not PAUSE_VON <= pause <= PAUSE_BIS:
             self.melden(f"Bitte eine Pause von {PAUSE_VON} bis {PAUSE_BIS} ms eingeben.", "fehler")
             return
-        bilder, tastatur = list(self.bilder), self.tastatur
+        bilder, tastatur, quelle = list(self.bilder), self.tastatur, self.quelle
         self.display.balken.setzen(0)
         self.display.stand.setText("Start …")
         self.upload_beginn = time.monotonic()
 
         def arbeit():
             daten = [protokoll.rgb565(rgb_bytes(b)) for b in bilder]
+            self._verlauf_schritt(self.schnellwahl.upload_beginnt)
             tastatur.bilder_senden(daten, pause, self.arbeiter.fortschritt.emit)
+            return self._verlauf_schritt(lambda: self.schnellwahl.merken(*quelle, pause))
 
-        def fertig(_):
+        def fertig(gemerkt):
+            self._schnellwahl_zeigen()
+            self.display.schnellwahl.markieren(self.schnellwahl.aktuell)
             self.display.stand.setText("Fertig")
             self.bild.streifen()
-            self.melden("Bild ist auf dem Display.", "erfolg")
+            if gemerkt:
+                self.melden("Bild ist auf dem Display.", "erfolg")
+            else:
+                self.melden("Bild ist auf dem Display, konnte aber nicht in die Schnellwahl.", "fehler")
 
         self.arbeiter.starten(arbeit, fertig)
+
+    @staticmethod
+    def _verlauf_schritt(schritt):
+        """Ein Dateifehler in der Schnellwahl ist kein Fehler der Tastatur. Rueckgabe: hat es geklappt?"""
+        try:
+            schritt()
+            return True
+        except OSError:
+            return False
 
     def _fortschritt(self, anteil):
         self.display.balken.setzen(anteil)

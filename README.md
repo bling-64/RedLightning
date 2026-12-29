@@ -26,6 +26,8 @@ Von Hand geht das mit `python -m pip install -r requirements.txt`.
 - **Licht:** Effekt, Helligkeit, Tempo und Farbe. Die Tastatur im Fenster zeigt eine angenäherte Vorschau.
 - **Tasten:** Farbe mischen und auf die Tasten malen. Strg+Z macht rückgängig.
 - **Display:** Bild oder GIF öffnen oder ins Fenster ziehen und hochladen.
+  **Zuschneiden** wählt den Bildausschnitt und bei GIFs Anfang und Ende. Die Datei selbst bleibt unverändert.
+  Die letzten sechs hochgeladenen Bilder stehen in der Schnellwahl, der Haken zeigt das aktuelle.
 - **Gerät:** Uhr, Entprellung, Sicherung und Alles zurücksetzen.
 
 Änderungen an Licht, Tastenfarben und Entprellung gehen erst mit **Speichern** (Strg+S) auf die Tastatur.
@@ -61,6 +63,8 @@ Firmware-Update und Werksreset sind Absicht, weil dabei etwas kaputtgehen kann.
 - Tastenfarben sind darin **nicht** enthalten. Vorhandene eigene Farben werden überschrieben.
 - **Alles zurücksetzen** (Bereich Gerät) setzt Effekte, Entprellung und Tastenfarben auf Standard und
   sichert den Stand davor als `vor-reset.json`. Es benutzt nicht den Werksreset der Tastatur.
+- Die Tastatur verrät nicht, was auf ihrem Display ist. Der Haken in der Schnellwahl meint das letzte Bild,
+  das von diesem PC geladen wurde.
 - Es werden nur Befehle aus einer festen Liste gesendet. Der Werksreset ist gesperrt.
 
 ## Aufbau

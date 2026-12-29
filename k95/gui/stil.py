@@ -165,8 +165,18 @@ def _oeffnen(p):
     p.closeSubpath()
 
 
+def _schneiden(p):
+    p.moveTo(5, 1.5)
+    p.lineTo(5, 13)
+    p.lineTo(16.5, 13)
+    p.moveTo(1.5, 5)
+    p.lineTo(13, 5)
+    p.lineTo(13, 16.5)
+
+
 SYMBOLE = {"licht": _licht, "tasten": _tasten, "display": _display, "geraet": _geraet, "zurueck": _zurueck,
-           "schliessen": _schliessen, "haken": _haken, "achtung": _achtung, "oeffnen": _oeffnen}
+           "schliessen": _schliessen, "haken": _haken, "achtung": _achtung, "oeffnen": _oeffnen,
+           "schneiden": _schneiden}
 
 
 def symbol(maler, name, x, y, farbe):
