@@ -21,6 +21,9 @@ Die Original-Software beenden, dann `start-windows.bat` öffnen.
 Beim ersten Start wird das Paket PySide6-Essentials installiert, falls es fehlt.
 Von Hand geht das mit `python -m pip install -r requirements.txt`.
 
+Für eine Verknüpfung ohne schwarzes Fenster: Ziel `pythonw.exe` mit `k95-client.pyw` dahinter,
+das Symbol ist `k95.ico`.
+
 ## Bedienung
 
 - **Licht:** Effekt, Helligkeit, Tempo und Farbe. Die Tastatur im Fenster zeigt eine angenäherte Vorschau.

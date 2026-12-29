@@ -365,6 +365,13 @@ class Oberflaeche(Basis):
         self.warten(f)
         self.assertIsNotNone(f.tastatur)
 
+    @unittest.skipUnless(sys.platform == "win32", "braucht Windows")
+    def test_angaben_fuer_die_taskleiste(self):
+        from k95.gui import taskleiste
+        angaben = taskleiste.angaben()
+        for pfad in (*angaben[taskleiste.STARTBEFEHL].strip('"').split('" "'), angaben[taskleiste.SYMBOL][:-2]):
+            self.assertTrue(os.path.isfile(pfad), pfad)
+
     def test_vorschau_steht_wenn_aus(self):
         f = self.fenster()
         self.assertTrue(f.bild.takt.isActive())
